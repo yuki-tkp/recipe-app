@@ -11,6 +11,11 @@ export const Login = () => {
   const [isSignUp, setIsSignUp] = useState(false);
   const [message, setMessage] = useState('');
 
+  const isNetworkError = (error: unknown) => {
+    const msg = error instanceof Error ? error.message : String(error ?? '');
+    return /failed to fetch|networkerror|load failed|fetch/i.test(msg);
+  };
+
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase) return;
@@ -25,6 +30,9 @@ export const Login = () => {
           password,
         });
         if (error) {
+          if (isNetworkError(error)) {
+            throw error;
+          }
           throw new Error('パスワードが間違っているか、スタッフアカウントが未作成です。');
         }
       } else {
@@ -43,8 +51,14 @@ export const Login = () => {
           if (error) throw error;
         }
       }
-    } catch (error: any) {
-      setMessage(error.message);
+    } catch (error: unknown) {
+      if (isNetworkError(error)) {
+        setMessage(
+          'サーバーに接続できませんでした。Supabaseが一時停止（Paused）している可能性があります。Supabase管理画面で「Resume project」を実行後、数分待ってから再度お試しください。'
+        );
+      } else {
+        setMessage(error instanceof Error ? error.message : 'ログイン処理でエラーが発生しました。');
+      }
     } finally {
       setLoading(false);
     }
