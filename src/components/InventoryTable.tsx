@@ -205,6 +205,11 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
     return names;
   })();
 
+  const getRepresentativeCategoryId = (id: string) => {
+    const name = getCategoryName(id);
+    return uniqueCategories.find(c => c.name.trim() === name)?.id || id;
+  };
+
   const getSupplierName = (id: string | null) => {
     if (!id) return '-';
     return suppliers.find(s => s.id === id)?.name || '-';
@@ -372,6 +377,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
           <thead>
             <tr>
               <th>品名</th>
+              <th style={{ width: '140px' }}>カテゴリ</th>
               <th>発注先</th>
               <th style={{ width: '90px' }}>仕入容量</th>
               <th style={{ width: '90px' }}>単位</th>
@@ -391,7 +397,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
                 <React.Fragment key={catName}>
                   {/* カテゴリセパレータ行 */}
                   <tr className="category-row">
-                    <td colSpan={canEdit ? 10 : 9} style={{ display: 'table-cell', verticalAlign: 'middle' }}>
+                    <td colSpan={canEdit ? 11 : 10} style={{ display: 'table-cell', verticalAlign: 'middle' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <FolderOpen size={16} />
                         <span>{catName} ({ingsInCat.length}件)</span>
@@ -414,6 +420,24 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
                             />
                           ) : (
                             ing.name
+                          )}
+                        </td>
+
+                        {/* カテゴリ */}
+                        <td>
+                          {canEdit ? (
+                            <select
+                              className="table-input"
+                              value={getRepresentativeCategoryId(ing.categoryId)}
+                              onChange={e => handleUpdate(ing.id, 'categoryId', e.target.value)}
+                              style={{ background: 'transparent' }}
+                            >
+                              {uniqueCategories.map(c => (
+                                <option key={c.id} value={c.id} style={{ background: '#1e293b' }}>{c.name}</option>
+                              ))}
+                            </select>
+                          ) : (
+                            getCategoryName(ing.categoryId)
                           )}
                         </td>
                         

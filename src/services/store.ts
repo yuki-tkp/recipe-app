@@ -268,6 +268,7 @@ class DataStore {
       // --------------------------------------------------------
 
       await this.runCategoryMigration();
+      await this.fixSpecificIngredientCategories();
 
       this.recalculateAll();
       this.notifyListeners();
@@ -759,6 +760,60 @@ class DataStore {
 
     localStorage.setItem('category_migration_v6', 'true');
     this.notifyListeners();
+  }
+
+  private async fixSpecificIngredientCategories() {
+    if (localStorage.getItem('fix_shirasu_maguro_cat_v1')) return;
+    if (!supabase || this.ingredients.length === 0 || this.categories.length === 0) return;
+
+    const findBestCategoryIdByName = (targetName: string): string | null => {
+      const candidates = this.categories.filter(c => c.name.trim() === targetName);
+      if (candidates.length === 0) return null;
+      const countById = new Map<string, number>();
+      this.ingredients.forEach(ing => {
+        countById.set(ing.categoryId, (countById.get(ing.categoryId) || 0) + 1);
+      });
+      candidates.sort((a, b) => {
+        const diff = (countById.get(b.id) || 0) - (countById.get(a.id) || 0);
+        if (diff !== 0) return diff;
+        const prio = (t?: Category['type']) => (!t || t === 'common' ? 0 : t === 'ingredient' ? 1 : 2);
+        return prio(a.type) - prio(b.type);
+      });
+      return candidates[0].id;
+    };
+
+    const frozenCatId = findBestCategoryIdByName('冷凍');
+    const chilledCatId = findBestCategoryIdByName('冷蔵');
+    const getCatName = (id: string) => this.categories.find(c => c.id === id)?.name.trim() || '';
+
+    const updates: PromiseLike<unknown>[] = [];
+
+    for (const ing of this.ingredients) {
+      const normalized = (ing.name || '').replace(/[\s\u3000]+/g, '').toLowerCase();
+      let newCatId: string | null = null;
+
+      if (normalized === 'しらす2kg' && frozenCatId && getCatName(ing.categoryId) !== '冷凍') {
+        newCatId = frozenCatId;
+      } else if (normalized === 'マグロポンプ' && chilledCatId && getCatName(ing.categoryId) !== '冷蔵') {
+        newCatId = chilledCatId;
+      }
+
+      if (newCatId) {
+        ing.categoryId = newCatId;
+        ing.updatedAt = new Date().toISOString();
+        updates.push(
+          supabase
+            .from('ingredients')
+            .update({ categoryId: newCatId, updatedAt: ing.updatedAt })
+            .eq('id', ing.id)
+        );
+      }
+    }
+
+    localStorage.setItem('fix_shirasu_maguro_cat_v1', 'true');
+    if (updates.length > 0) {
+      await Promise.all(updates);
+    }
   }
 
   deleteCategory(id: string) {
