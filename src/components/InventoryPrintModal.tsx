@@ -16,7 +16,6 @@ type TargetScope = 'both' | 'food' | 'drink';
 type SortMode = 'default' | 'name';
 
 const STORAGE_KEY_GROUPS = 'inventory_print_category_groups_v1';
-const UNCATEGORIZED_ID = '__uncategorized__';
 
 const DRINK_KEYWORD_REGEX =
   /ドリンク|酒|ビール|beer|タップ|tap|ワイン|wine|ウイスキー|ウィスキー|whisky|whiskey|焼酎|日本酒|リキュール|カクテル|サワー|ハイボール|チューハイ|ソフトドリンク|飲料|シャンパン|スパークリング|ジン|ウォッカ|ラム|テキーラ|ノンアル|バー|drink/i;
@@ -81,39 +80,55 @@ export const InventoryPrintModal: React.FC<InventoryPrintModalProps> = ({
     return ingredients.filter((ing) => includeInactive || ing.status === 'active');
   }, [ingredients, includeInactive]);
 
-  // 食材が1件以上存在するカテゴリ一覧（未分類も含む）
+  // 食材が1件以上存在するカテゴリ一覧（同名カテゴリは1つに統合、未分類も含む）
   const usedCategories = useMemo(() => {
-    const map = new Map<string, Ingredient[]>();
-    const validCatIds = new Set(categories.map((c) => c.id));
-
-    activeIngredients.forEach((ing) => {
-      const key = ing.categoryId && validCatIds.has(ing.categoryId) ? ing.categoryId : UNCATEGORIZED_ID;
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(ing);
+    const catNameById = new Map<string, string>();
+    categories.forEach((c) => {
+      catNameById.set(c.id, c.name.trim() || '未分類');
     });
 
-    const list: { id: string; name: string; items: Ingredient[] }[] = [];
-    categories.forEach((cat) => {
-      const items = map.get(cat.id);
-      if (items && items.length > 0) {
-        const sortedItems =
-          sortMode === 'name'
-            ? [...items].sort((a, b) => a.name.localeCompare(b.name, 'ja'))
-            : items;
-        list.push({ id: cat.id, name: cat.name, items: sortedItems });
+    const map = new Map<string, Ingredient[]>();
+
+    activeIngredients.forEach((ing) => {
+      const catName = (ing.categoryId && catNameById.get(ing.categoryId)) || '未分類';
+      if (!map.has(catName)) map.set(catName, []);
+      map.get(catName)!.push(ing);
+    });
+
+    // カテゴリの並び順は「より多くの食材が属している元カテゴリ（common優先）」の登場順をベースにする
+    const orderedNames: string[] = [];
+    const seen = new Set<string>();
+
+    // common / ingredient の元カテゴリ順を優先して自然な棚卸順にする
+    const prioritizedCategories = [
+      ...categories.filter((c) => !c.type || c.type === 'common' || c.type === 'ingredient'),
+      ...categories.filter((c) => c.type === 'prep' || c.type === 'recipe'),
+    ];
+
+    prioritizedCategories.forEach((cat) => {
+      const name = cat.name.trim() || '未分類';
+      if (!seen.has(name) && map.has(name)) {
+        seen.add(name);
+        orderedNames.push(name);
       }
     });
 
-    const uncategorized = map.get(UNCATEGORIZED_ID);
-    if (uncategorized && uncategorized.length > 0) {
+    // 万が一リストにない名前（未分類など）が残っていれば末尾に追加
+    map.forEach((_items, name) => {
+      if (!seen.has(name)) {
+        seen.add(name);
+        orderedNames.push(name);
+      }
+    });
+
+    return orderedNames.map((name) => {
+      const items = map.get(name)!;
       const sortedItems =
         sortMode === 'name'
-          ? [...uncategorized].sort((a, b) => a.name.localeCompare(b.name, 'ja'))
-          : uncategorized;
-      list.push({ id: UNCATEGORIZED_ID, name: '未分類', items: sortedItems });
-    }
-
-    return list;
+          ? [...items].sort((a, b) => a.name.localeCompare(b.name, 'ja'))
+          : items;
+      return { id: name, name, items: sortedItems };
+    });
   }, [activeIngredients, categories, sortMode]);
 
   const getCategoryGroup = (catId: string, catName: string): PrintGroup => {

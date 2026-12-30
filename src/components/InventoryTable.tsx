@@ -109,10 +109,53 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
     }
   };
 
+  const getCategoryName = (id: string) => {
+    return categories.find(c => c.id === id)?.name.trim() || '未分類';
+  };
+
+  // 同名カテゴリ（例: 仕込み用の「冷凍」と共通の「冷凍」）を重複排除し、食材数が最も多い代表IDを選ぶ
+  const uniqueCategories = (() => {
+    const countById = new Map<string, number>();
+    ingredients.forEach(ing => {
+      countById.set(ing.categoryId, (countById.get(ing.categoryId) || 0) + 1);
+    });
+
+    const typePriority = (type?: Category['type']) => {
+      if (!type || type === 'common') return 0;
+      if (type === 'ingredient') return 1;
+      if (type === 'prep') return 2;
+      return 3;
+    };
+
+    const byName = new Map<string, Category>();
+    categories.forEach(cat => {
+      const name = cat.name.trim();
+      if (!name) return;
+      const existing = byName.get(name);
+      if (!existing) {
+        byName.set(name, cat);
+        return;
+      }
+      const existingCount = countById.get(existing.id) || 0;
+      const currentCount = countById.get(cat.id) || 0;
+      if (
+        currentCount > existingCount ||
+        (currentCount === existingCount && typePriority(cat.type) < typePriority(existing.type))
+      ) {
+        byName.set(name, cat);
+      }
+    });
+
+    return Array.from(byName.values());
+  })();
+
   // フィルタリング処理
   const filteredIngredients = ingredients.filter(ing => {
     const matchesSearch = ing.name.toLowerCase().includes(searchText.toLowerCase());
-    const matchesCategory = selectedCategory === 'all' || ing.categoryId === selectedCategory;
+    const matchesCategory =
+      selectedCategory === 'all' ||
+      ing.categoryId === selectedCategory ||
+      getCategoryName(ing.categoryId) === getCategoryName(selectedCategory);
     
     let matchesSupplier = true;
     if (selectedSupplier !== 'all') {
@@ -128,18 +171,39 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
     return matchesSearch && matchesCategory && matchesSupplier && matchesStatus;
   });
 
-  // カテゴリ別グループ化 (選択カテゴリがallの場合のみカテゴリで区切る)
-  const groupedIngredients: { [catId: string]: Ingredient[] } = {};
+  // カテゴリ名別グループ化（同名カテゴリを1つに統合）
+  const groupedByCategoryName: { [catName: string]: Ingredient[] } = {};
   filteredIngredients.forEach(ing => {
-    if (!groupedIngredients[ing.categoryId]) {
-      groupedIngredients[ing.categoryId] = [];
+    const catName = getCategoryName(ing.categoryId);
+    if (!groupedByCategoryName[catName]) {
+      groupedByCategoryName[catName] = [];
     }
-    groupedIngredients[ing.categoryId].push(ing);
+    groupedByCategoryName[catName].push(ing);
   });
 
-  const getCategoryName = (id: string) => {
-    return categories.find(c => c.id === id)?.name || '未分類';
-  };
+  // 表示するカテゴリ名リスト（元カテゴリ順を優先し、未分類も漏れなく表示）
+  const displayCategoryNames = (() => {
+    const names: string[] = [];
+    const seen = new Set<string>();
+    const prioritized = [
+      ...uniqueCategories.filter(c => !c.type || c.type === 'common' || c.type === 'ingredient'),
+      ...uniqueCategories.filter(c => c.type === 'prep' || c.type === 'recipe'),
+    ];
+    prioritized.forEach(c => {
+      const name = c.name.trim();
+      if (!seen.has(name) && groupedByCategoryName[name]?.length) {
+        seen.add(name);
+        names.push(name);
+      }
+    });
+    Object.keys(groupedByCategoryName).forEach(name => {
+      if (!seen.has(name) && groupedByCategoryName[name]?.length) {
+        seen.add(name);
+        names.push(name);
+      }
+    });
+    return names;
+  })();
 
   const getSupplierName = (id: string | null) => {
     if (!id) return '-';
@@ -167,7 +231,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
           </button>
           {canEdit && (
             <button className="btn btn-primary" onClick={() => {
-              setNewIng(prev => ({ ...prev, categoryId: categories[0]?.id || '' }));
+              setNewIng(prev => ({ ...prev, categoryId: uniqueCategories[0]?.id || '' }));
               setShowAddForm(!showAddForm);
             }}>
               <Plus size={16} /> 新規食材登録
@@ -187,7 +251,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
             <label style={{ display: 'block', marginBottom: '6px', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>カテゴリ</label>
             <select className="input-control" value={newIng.categoryId} onChange={e => setNewIng({ ...newIng, categoryId: e.target.value })}>
               <option value="">未設定</option>
-              {categories.filter(c => c.type === 'prep' || c.type === 'recipe' || c.type === 'ingredient').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {uniqueCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
           <div>
@@ -249,7 +313,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
           <div className="filter-item filter-item-sm">
             <select className="input-control" value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)}>
               <option value="all">すべてのカテゴリ</option>
-              {categories.filter(c => c.type === 'prep' || c.type === 'recipe' || c.type === 'ingredient').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {uniqueCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
 
@@ -320,23 +384,17 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
             </tr>
           </thead>
           <tbody>
-            {categories.filter(c => {
-              const ingsInCat = groupedIngredients[c.id] || [];
-              return ingsInCat.length > 0;
-            }).map(cat => {
-              // 選択カテゴリフィルターがある場合はそのカテゴリのみ表示
-              if (selectedCategory !== 'all' && selectedCategory !== cat.id) return null;
-              
-              const ingsInCat = groupedIngredients[cat.id] || [];
+            {displayCategoryNames.map(catName => {
+              const ingsInCat = groupedByCategoryName[catName] || [];
 
               return (
-                <React.Fragment key={cat.id}>
+                <React.Fragment key={catName}>
                   {/* カテゴリセパレータ行 */}
                   <tr className="category-row">
                     <td colSpan={canEdit ? 10 : 9} style={{ display: 'table-cell', verticalAlign: 'middle' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <FolderOpen size={16} />
-                        <span>{cat.name} ({ingsInCat.length}件)</span>
+                        <span>{catName} ({ingsInCat.length}件)</span>
                       </div>
                     </td>
                   </tr>
