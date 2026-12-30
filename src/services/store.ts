@@ -763,7 +763,7 @@ class DataStore {
   }
 
   private async fixSpecificIngredientCategories() {
-    if (localStorage.getItem('fix_ingredient_categories_v2')) return;
+    if (localStorage.getItem('fix_ingredient_categories_v3')) return;
     if (!supabase || this.ingredients.length === 0 || this.categories.length === 0) return;
 
     const findBestCategoryIdByName = (targetName: string): string | null => {
@@ -791,7 +791,7 @@ class DataStore {
 
     for (const ing of this.ingredients) {
       const normalized = (ing.name || '')
-        .replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xfee0))
+        .replace(/[Ａ-Ｚａ-ｚ０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xfee0))
         .replace(/[\s\u3000]+/g, '')
         .toLowerCase();
       let newCatId: string | null = null;
@@ -802,7 +802,8 @@ class DataStore {
         newCatId = chilledCatId;
       } else if (
         (ing.id === '81b080b9-9041-4dd6-a5e6-7fd3a84f0931' ||
-          normalized === 'みどり屋烏龍茶ティーパック50個') &&
+          normalized === 'みどり屋烏龍茶ティーパック50個' ||
+          normalized === 'コチュジャン500g') &&
         dryCatId &&
         getCatName(ing.categoryId) !== '乾物・缶詰・常温食材'
       ) {
@@ -821,7 +822,7 @@ class DataStore {
       }
     }
 
-    localStorage.setItem('fix_ingredient_categories_v2', 'true');
+    localStorage.setItem('fix_ingredient_categories_v3', 'true');
     if (updates.length > 0) {
       await Promise.all(updates);
     }
