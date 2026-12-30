@@ -763,7 +763,7 @@ class DataStore {
   }
 
   private async fixSpecificIngredientCategories() {
-    if (localStorage.getItem('fix_shirasu_maguro_cat_v1')) return;
+    if (localStorage.getItem('fix_ingredient_categories_v2')) return;
     if (!supabase || this.ingredients.length === 0 || this.categories.length === 0) return;
 
     const findBestCategoryIdByName = (targetName: string): string | null => {
@@ -784,18 +784,29 @@ class DataStore {
 
     const frozenCatId = findBestCategoryIdByName('冷凍');
     const chilledCatId = findBestCategoryIdByName('冷蔵');
+    const dryCatId = findBestCategoryIdByName('乾物・缶詰・常温食材');
     const getCatName = (id: string) => this.categories.find(c => c.id === id)?.name.trim() || '';
 
     const updates: PromiseLike<unknown>[] = [];
 
     for (const ing of this.ingredients) {
-      const normalized = (ing.name || '').replace(/[\s\u3000]+/g, '').toLowerCase();
+      const normalized = (ing.name || '')
+        .replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xfee0))
+        .replace(/[\s\u3000]+/g, '')
+        .toLowerCase();
       let newCatId: string | null = null;
 
       if (normalized === 'しらす2kg' && frozenCatId && getCatName(ing.categoryId) !== '冷凍') {
         newCatId = frozenCatId;
       } else if (normalized === 'マグロポンプ' && chilledCatId && getCatName(ing.categoryId) !== '冷蔵') {
         newCatId = chilledCatId;
+      } else if (
+        (ing.id === '81b080b9-9041-4dd6-a5e6-7fd3a84f0931' ||
+          normalized === 'みどり屋烏龍茶ティーパック50個') &&
+        dryCatId &&
+        getCatName(ing.categoryId) !== '乾物・缶詰・常温食材'
+      ) {
+        newCatId = dryCatId;
       }
 
       if (newCatId) {
@@ -810,7 +821,7 @@ class DataStore {
       }
     }
 
-    localStorage.setItem('fix_shirasu_maguro_cat_v1', 'true');
+    localStorage.setItem('fix_ingredient_categories_v2', 'true');
     if (updates.length > 0) {
       await Promise.all(updates);
     }
