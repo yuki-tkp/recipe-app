@@ -141,7 +141,7 @@ class DataStore {
         const catA = a.categoryId || '';
         const catB = b.categoryId || '';
         if (catA === catB) {
-          return (a.name || '').localeCompare(b.name || '', 'ja');
+          return (a.name || '').localeCompare(b.name || '', 'ja', { numeric: true });
         }
         return catA.localeCompare(catB, 'ja');
       };

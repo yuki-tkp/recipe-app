@@ -11,6 +11,7 @@ import {
 import { store, SystemSettings } from '../services/store';
 import { Ingredient, Category, Supplier } from '../types';
 import { InventoryPrintModal } from './InventoryPrintModal';
+import { isDrinkCategoryName } from '../utils/categoryGroup';
 
 interface InventoryTableProps {
   settings: SystemSettings;
@@ -146,7 +147,11 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
       }
     });
 
-    return Array.from(byName.values());
+    return Array.from(byName.values()).sort((a, b) => {
+      const drinkA = isDrinkCategoryName(a.name) ? 1 : 0;
+      const drinkB = isDrinkCategoryName(b.name) ? 1 : 0;
+      return drinkA - drinkB;
+    });
   })();
 
   // フィルタリング処理
@@ -202,6 +207,14 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
         names.push(name);
       }
     });
+
+    // ドリンク系カテゴリは常に最後（下の方）に整列する
+    names.sort((a, b) => {
+      const drinkA = isDrinkCategoryName(a) ? 1 : 0;
+      const drinkB = isDrinkCategoryName(b) ? 1 : 0;
+      return drinkA - drinkB;
+    });
+
     return names;
   })();
 
@@ -391,7 +404,9 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
           </thead>
           <tbody>
             {displayCategoryNames.map(catName => {
-              const ingsInCat = groupedByCategoryName[catName] || [];
+              const ingsInCat = [...(groupedByCategoryName[catName] || [])].sort((a, b) =>
+                a.name.localeCompare(b.name, 'ja', { numeric: true })
+              );
 
               return (
                 <React.Fragment key={catName}>

@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, Download, X, Utensils, Wine, RotateCcw } from 'lucide-react';
 import { Ingredient, Category, Supplier } from '../types';
+import { isDrinkCategoryName } from '../utils/categoryGroup';
 
 interface InventoryPrintModalProps {
   isOpen: boolean;
@@ -17,11 +18,8 @@ type SortMode = 'default' | 'name';
 
 const STORAGE_KEY_GROUPS = 'inventory_print_category_groups_v1';
 
-const DRINK_KEYWORD_REGEX =
-  /ドリンク|酒|ビール|beer|タップ|tap|ワイン|wine|ウイスキー|ウィスキー|whisky|whiskey|焼酎|日本酒|リキュール|カクテル|サワー|ハイボール|チューハイ|ソフトドリンク|飲料|シャンパン|スパークリング|ジン|ウォッカ|ラム|テキーラ|ノンアル|バー|drink/i;
-
 const inferCategoryGroup = (categoryName: string): PrintGroup => {
-  if (DRINK_KEYWORD_REGEX.test(categoryName)) {
+  if (isDrinkCategoryName(categoryName)) {
     return 'drink';
   }
   return 'food';
@@ -59,7 +57,7 @@ export const InventoryPrintModal: React.FC<InventoryPrintModalProps> = ({
 
   const [periodLabel, setPeriodLabel] = useState(defaultPeriod);
   const [targetScope, setTargetScope] = useState<TargetScope>('both');
-  const [sortMode, setSortMode] = useState<SortMode>('default');
+  const [sortMode, setSortMode] = useState<SortMode>('name');
   const [includeInactive, setIncludeInactive] = useState(false);
   const [showPurchaseSpec, setShowPurchaseSpec] = useState(true);
   const [showPreviousStock, setShowPreviousStock] = useState(false);
@@ -121,11 +119,18 @@ export const InventoryPrintModal: React.FC<InventoryPrintModalProps> = ({
       }
     });
 
+    // フード系を上、ドリンク系を最後（下）に整列
+    orderedNames.sort((a, b) => {
+      const drinkA = isDrinkCategoryName(a) ? 1 : 0;
+      const drinkB = isDrinkCategoryName(b) ? 1 : 0;
+      return drinkA - drinkB;
+    });
+
     return orderedNames.map((name) => {
       const items = map.get(name)!;
       const sortedItems =
         sortMode === 'name'
-          ? [...items].sort((a, b) => a.name.localeCompare(b.name, 'ja'))
+          ? [...items].sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true }))
           : items;
       return { id: name, name, items: sortedItems };
     });
