@@ -3,14 +3,14 @@ import {
   Search, 
   Plus, 
   Trash2, 
-  Filter, 
   Eye, 
   EyeOff, 
-  RefreshCw,
-  FolderOpen
+  FolderOpen,
+  Printer
 } from 'lucide-react';
 import { store, SystemSettings } from '../services/store';
 import { Ingredient, Category, Supplier } from '../types';
+import { InventoryPrintModal } from './InventoryPrintModal';
 
 interface InventoryTableProps {
   settings: SystemSettings;
@@ -29,6 +29,8 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
   
   // 新規追加フォーム表示用
   const [showAddForm, setShowAddForm] = useState(false);
+  // 棚卸記入表出力モーダル表示用
+  const [showPrintModal, setShowPrintModal] = useState(false);
   const [newIng, setNewIng] = useState({
     name: '',
     categoryId: '',
@@ -150,19 +152,28 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
 
   return (
     <div className="animate-fade-in">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '12px', flexWrap: 'wrap' }}>
         <div>
           <h2 style={{ fontSize: '1.75rem', fontWeight: 800 }}>食品・ドリンク棚卸表</h2>
           <p style={{ color: 'var(--text-secondary)', marginTop: '4px' }}>食材・備品・ドリンクの仕入れ単価と在庫残量を管理します</p>
         </div>
-        {canEdit && (
-          <button className="btn btn-primary" onClick={() => {
-            setNewIng(prev => ({ ...prev, categoryId: categories[0]?.id || '' }));
-            setShowAddForm(!showAddForm);
-          }}>
-            <Plus size={16} /> 新規食材登録
+        <div className="no-print" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setShowPrintModal(true)}
+          >
+            <Printer size={16} /> 棚卸記入表を出力
           </button>
-        )}
+          {canEdit && (
+            <button className="btn btn-primary" onClick={() => {
+              setNewIng(prev => ({ ...prev, categoryId: categories[0]?.id || '' }));
+              setShowAddForm(!showAddForm);
+            }}>
+              <Plus size={16} /> 新規食材登録
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 新規登録フォーム */}
@@ -507,6 +518,15 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ settings }) => {
           </tbody>
         </table>
       </div>
+
+      {/* 棚卸記入表 出力設定モーダル */}
+      <InventoryPrintModal
+        isOpen={showPrintModal}
+        onClose={() => setShowPrintModal(false)}
+        ingredients={ingredients}
+        categories={categories}
+        suppliers={suppliers}
+      />
     </div>
   );
 };
