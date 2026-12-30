@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Printer, Download, X, Utensils, Wine, RotateCcw } from 'lucide-react';
 import { Ingredient, Category, Supplier } from '../types';
 
@@ -176,6 +177,15 @@ export const InventoryPrintModal: React.FC<InventoryPrintModalProps> = ({
 
     return sections;
   }, [targetScope, foodCategories, drinkCategories, foodCount, drinkCount]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -682,18 +692,21 @@ export const InventoryPrintModal: React.FC<InventoryPrintModalProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  return (
+  return createPortal(
     <div
       className="no-print"
       style={{
         position: 'fixed',
-        inset: 0,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
         background: 'rgba(2, 6, 23, 0.78)',
         backdropFilter: 'blur(6px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        zIndex: 1000,
+        zIndex: 9999,
         padding: '16px',
       }}
       onClick={onClose}
@@ -1074,7 +1087,8 @@ export const InventoryPrintModal: React.FC<InventoryPrintModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
