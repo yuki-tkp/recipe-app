@@ -2,6 +2,7 @@ import { Category, Supplier, Ingredient, Prep, Recipe, PriceHistory, PrepItem, R
 import seedData from '../db/seed_data.json';
 import { supabase } from './supabase';
 import { Session } from '@supabase/supabase-js';
+import { DRINK_SUBCATEGORIES, classifyDrinkCategory } from '../utils/categoryGroup';
 
 // ローカルストレージキー (以前のデータを読み込むため)
 const STORAGE_KEYS = {
@@ -269,6 +270,7 @@ class DataStore {
 
       await this.runCategoryMigration();
       await this.fixSpecificIngredientCategories();
+      await this.migrateDrinkCategories();
 
       this.recalculateAll();
       this.notifyListeners();
@@ -826,6 +828,65 @@ class DataStore {
     if (updates.length > 0) {
       await Promise.all(updates);
     }
+  }
+
+  private async migrateDrinkCategories() {
+    if (localStorage.getItem('drink_categories_migration_v1')) return;
+    if (!supabase || this.categories.length === 0) return;
+
+    // 1. 6つのドリンクサブカテゴリが未作成なら作成する
+    const catIdByName = new Map<string, string>();
+    const newCategories: { id: string; name: string; type: 'common' }[] = [];
+
+    for (const name of DRINK_SUBCATEGORIES) {
+      const existing = this.categories.find(c => c.name.trim() === name);
+      if (existing) {
+        catIdByName.set(name, existing.id);
+      } else {
+        const id = 'cat_' + Math.random().toString(36).substr(2, 9);
+        const newCat = { id, name, type: 'common' as const };
+        newCategories.push(newCat);
+        this.categories.push(newCat);
+        catIdByName.set(name, id);
+      }
+    }
+
+    if (newCategories.length > 0) {
+      const { error } = await supabase
+        .from('categories')
+        .insert(newCategories.map(c => ({ id: c.id, name: c.name })));
+      if (error) {
+        console.error('Failed to insert drink subcategories:', error);
+        return;
+      }
+    }
+
+    // 2. 元の「ドリンク」カテゴリに属する商品をわかる範囲で自動振り分けする
+    const getCatName = (id: string) => this.categories.find(c => c.id === id)?.name.trim() || '';
+    const updates: PromiseLike<unknown>[] = [];
+
+    for (const ing of this.ingredients) {
+      if (getCatName(ing.categoryId) !== 'ドリンク') continue;
+      const targetSubcat = classifyDrinkCategory(ing.name);
+      if (!targetSubcat) continue;
+      const targetCatId = catIdByName.get(targetSubcat);
+      if (!targetCatId || targetCatId === ing.categoryId) continue;
+
+      ing.categoryId = targetCatId;
+      ing.updatedAt = new Date().toISOString();
+      updates.push(
+        supabase
+          .from('ingredients')
+          .update({ categoryId: targetCatId, updatedAt: ing.updatedAt })
+          .eq('id', ing.id)
+      );
+    }
+
+    if (updates.length > 0) {
+      await Promise.all(updates);
+    }
+
+    localStorage.setItem('drink_categories_migration_v1', 'true');
   }
 
   deleteCategory(id: string) {

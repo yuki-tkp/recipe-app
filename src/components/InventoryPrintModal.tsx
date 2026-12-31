@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, Download, X, Utensils, Wine, RotateCcw } from 'lucide-react';
 import { Ingredient, Category, Supplier } from '../types';
-import { isDrinkCategoryName } from '../utils/categoryGroup';
+import { isDrinkCategoryName, compareInventoryCategoryNames } from '../utils/categoryGroup';
 
 interface InventoryPrintModalProps {
   isOpen: boolean;
@@ -119,12 +119,8 @@ export const InventoryPrintModal: React.FC<InventoryPrintModalProps> = ({
       }
     });
 
-    // フード系を上、ドリンク系を最後（下）に整列
-    orderedNames.sort((a, b) => {
-      const drinkA = isDrinkCategoryName(a) ? 1 : 0;
-      const drinkB = isDrinkCategoryName(b) ? 1 : 0;
-      return drinkA - drinkB;
-    });
+    // フード系を上、ドリンク系を最後（下）に指定順で整列
+    orderedNames.sort(compareInventoryCategoryNames);
 
     return orderedNames.map((name) => {
       const items = map.get(name)!;
